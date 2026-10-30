@@ -201,7 +201,7 @@ function App() {
           <button className="self-start text-[11px] text-dim hover:text-err" onClick={() => void doLogout()}>
             退出登录
           </button>
-          <div className="text-[11px] text-dim">映卷 v0.1</div>
+          <div className="text-[11px] text-dim">映卷 v1.1</div>
         </div>
       </aside>
 

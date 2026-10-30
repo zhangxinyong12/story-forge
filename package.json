@@ -1,7 +1,7 @@
 {
   "name": "reelbook",
   "productName": "映卷 ReelBook",
-  "version": "0.1.0",
+  "version": "1.1.0",
   "description": "一键生成历史/人物/书单类竖屏短视频成片（LLM写稿 + 豆包语音 + AI配图 + 丝滑运镜 + 烧录字幕）",
   "main": "out/main/index.js",
   "private": true,
