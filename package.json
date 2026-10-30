@@ -1,0 +1,41 @@
+{
+  "name": "reelbook",
+  "productName": "映卷 ReelBook",
+  "version": "0.1.0",
+  "description": "一键生成历史/人物/书单类竖屏短视频成片（LLM写稿 + 豆包语音 + AI配图 + 丝滑运镜 + 烧录字幕）",
+  "main": "out/main/index.js",
+  "private": true,
+  "scripts": {
+    "dev": "electron-vite dev",
+    "start": "electron-vite dev",
+    "build": "node scripts/build-dna-bundle.cjs && electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit",
+    "smoke:render": "electron-vite preview -- --smoke-render --img assets/icon/icon_512.png --out smoke_out.mp4",
+    "smoke:tts": "esbuild src/tools/smoke-tts.ts --bundle --platform=node --format=cjs --outfile=out/tools/smoke-tts.js && node out/tools/smoke-tts.js",
+    "dist": "npm run build && node scripts/prepare-package-runtime.cjs && electron-builder --win"
+  },
+  "devDependencies": {
+    "@electron/fuses": "^2.1.3",
+    "@tailwindcss/cli": "^4.3.3",
+    "@tailwindcss/postcss": "^4.3.3",
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@types/ws": "^8.5.13",
+    "@vitejs/plugin-react": "^6.1.2",
+    "electron": "^33.0.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "esbuild": "^0.28.2",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.7.2"
+  },
+  "dependencies": {
+    "@marswave/coli": "0.0.20",
+    "mp4-muxer": "^5.1.5",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "ws": "^8.18.0"
+  }
+}

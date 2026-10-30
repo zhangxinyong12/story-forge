@@ -1,0 +1,10 @@
+node_modules/
+out/
+release/
+accept_out/
+build/bin/
+build/coli-runtime/
+build/dna.enc
+src/main/dnaKey.generated.ts
+*.log
+dist/

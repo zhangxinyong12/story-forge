@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+
+  /* 明亮 · 小红书红 · 标准现代应用风（中性灰层次 + 红色主色） */
+  --color-bg: #f7f8fa;          /* 页面浅灰底 */
+  --color-nav: #ffffff;         /* 侧栏纯白 */
+  --color-card: #ffffff;        /* 卡片纯白 */
+  --color-panel: #f2f3f5;       /* 输入与次级面板（中性浅灰） */
+  --color-line: #e5e6eb;        /* 中性描边 */
+  --color-ink: #1d2129;         /* 主文字 */
+  --color-dim: #86909c;         /* 弱化文字 */
+  --color-cream: #1d2129;       /* 侧栏文字（浅底深字） */
+  --color-cream2: #ffffff;
+
+  --color-brand: #fe2c55;       /* 小红书红 */
+  --color-brand-deep: #e61f44;
+  --color-brand-lite: #ff5c7a;
+  --color-ok: #00b42a;
+  --color-err: #f53f3f;
+
+  --color-nav1: #ffffff;
+  --color-nav2: #ffffff;
+}
+
+@layer base {
+  html, body, #root { height: 100%; margin: 0; }
+  body { @apply bg-bg text-ink font-sans antialiased; }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: #c9cdd4;
+    border-radius: 8px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover { background-color: #a9aeb8; background-clip: content-box; }
+  * { scrollbar-width: thin; scrollbar-color: #c9cdd4 transparent; }
+  ::selection { background: rgba(254, 44, 85, 0.18); }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-4 py-2
+      text-sm text-ink transition-colors
+      hover:border-brand hover:text-brand disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .btn-primary {
+    @apply border-brand bg-brand font-semibold text-white
+      hover:border-brand-deep hover:bg-brand-deep hover:text-white;
+  }
+  .btn-danger { @apply border-err/50 bg-white text-err hover:border-err; }
+  .field {
+    @apply w-full rounded-lg border border-line bg-white px-3 py-2.5 text-sm text-ink
+      outline-none transition-shadow placeholder:text-dim/60
+      focus:border-brand focus:ring-4 focus:ring-brand/10;
+  }
+  .card { @apply rounded-xl border border-line bg-card p-5 shadow-[0_1px_4px_rgba(31,33,41,0.06)]; }
+  .hint { @apply text-xs text-dim; }
+}

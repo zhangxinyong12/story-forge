@@ -1,0 +1,36 @@
+appId: com.reelbook.vidforge
+productName: 映卷 ReelBook
+directories:
+  output: release
+  buildResources: build
+artifactName: ReelBook-Setup-${version}.${ext}
+files:
+  - out/**/*
+  - assets/icon/**/*
+  - package.json
+# ⚠️ 明文 DNA（assets/dna）绝不进包：方法论正文经构建期 AES 加密（build/dna.enc）后以 extraResources 分发
+extraResources:
+  - from: build/icon.ico
+    to: icon.ico
+  - from: build/dna.enc
+    to: dna.enc
+  - from: build/bin/ffmpeg.exe
+    to: ffmpeg.exe
+  - from: build/bin/node.exe
+    to: node.exe
+  - from: build/coli-runtime/node_modules
+    to: node_modules
+asar: true
+win:
+  icon: build/icon.ico
+  target:
+    - nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 映卷 ReelBook
+afterPack: scripts/after-pack-icon.cjs
