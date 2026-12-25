@@ -48,6 +48,11 @@ function bundleText(relPath: string): string | null {
 }
 
 export const VOICES: VoiceDef[] = [
+  // 国学/心学赛道主力男声：低沉慢速讲述（-12 ≈ 慢 12%）才有"师者感"，通用播音腔女声一听就是 AI
+  { id: 'zh_male_qingcang_uranus_bigtts', name: '擎苍 2.0', tag: '有声书标杆 · 国学讲述', resourceId: 'seed-tts-2.0', speechRate: -12 },
+  { id: 'zh_male_youyoujunzi_uranus_bigtts', name: '悠悠君子 2.0', tag: '从容叙述 · 心学开讲', resourceId: 'seed-tts-2.0', speechRate: -12 },
+  { id: 'zh_male_dongfanghaoran_uranus_bigtts', name: '东方浩然 2.0', tag: '浩然正气 · 正剧感', resourceId: 'seed-tts-2.0', speechRate: -12 },
+  { id: 'zh_male_yuanboxiaoshu_uranus_bigtts', name: '渊博小叔 2.0', tag: '知识讲述 · 大叔感', resourceId: 'seed-tts-2.0', speechRate: -12 },
   { id: 'zh_female_cancan_uranus_bigtts', name: '知性灿灿 2.0', tag: '沉稳知性 · 万金油旁白', resourceId: 'seed-tts-2.0' },
   { id: 'zh_male_ruyaqingnian_uranus_bigtts', name: '儒雅青年 2.0', tag: '书卷气 · 历史正叙', resourceId: 'seed-tts-2.0' },
   { id: 'zh_male_xuanyijieshuo_uranus_bigtts', name: '悬疑解说 2.0', tag: '悬念感 · 强钩子故事', resourceId: 'seed-tts-2.0' },
@@ -69,7 +74,7 @@ const STYLE_COMIC = '，厚涂历史漫画风格绘画，可见厚涂笔触与�
 const STYLE_FILM = '，胶片纪实风格绘画，复古年代质感，细腻颗粒与柔和光影，低饱和冷暖对比，真实人物比例，竖屏构图，高清细节，画面无文字';
 
 /** 读内置方法论 DNA：单文件截断上限，避免盲截关键章节（各 DNA 的总览表都在前部）。整体为空 = 资源链路坏了，宁可报错不给静默降质的稿子。 */
-function readDna(files: { path: string; max?: number }[]): string {
+export function readDna(files: { path: string; max?: number }[]): string {
   const parts: string[] = [];
   for (const f of files) {
     const text = dnaText(f.path);

@@ -20,6 +20,8 @@ extraResources:
     to: node.exe
   - from: build/coli-runtime/node_modules
     to: node_modules
+  - from: assets/fonts
+    to: fonts
 asar: true
 win:
   icon: build/icon.ico

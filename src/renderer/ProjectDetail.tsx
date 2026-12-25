@@ -1,6 +1,6 @@
-// 作品详情页：顶部信息条（小封面 → 弹窗播放）+ 发布文案区（按平台按需生成/编辑/复制）
+// 作品详情页：顶部信息条（小封面 → 弹窗播放）+ 封面工坊（多模板底图压字）+ 发布文案区
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PlatformDef, ProjectInfo, PublishKit } from '../shared/types';
+import type { CoverSpec, CoverSpecBundle, CoverTemplateDef, PlatformDef, ProjectInfo, PublishKit } from '../shared/types';
 
 const fileUrl = (p: string): string =>
   'file:///' + p.replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/');
@@ -15,11 +15,13 @@ function countLen(text: string, weighted: boolean): number {
 
 interface Props {
   info: ProjectInfo;
+  imageModelId: string;   // 封面底图生图模型（新建页当前选择）
   onBack: () => void;
-  onChanged: () => void;   // 文案数变化后刷新列表徽标
+  onChanged: () => void;   // 文案数/封面变化后刷新列表徽标与缩略图
+  onPlanPublish?: (info: ProjectInfo) => void;   // 跳「自动发布」并预选本作品
 }
 
-export default function ProjectDetail({ info, onBack, onChanged }: Props) {
+export default function ProjectDetail({ info, imageModelId, onBack, onChanged, onPlanPublish }: Props) {
   const [platforms, setPlatforms] = useState<PlatformDef[]>([]);
   const [kits, setKits] = useState<Record<string, PublishKit>>({});
   const [cur, setCur] = useState(0);
@@ -30,9 +32,24 @@ export default function ProjectDetail({ info, onBack, onChanged }: Props) {
   const toastTimer = useRef<number | null>(null);
   const saveTimer = useRef<number | null>(null);
 
+  // —— 封面工坊状态 ——
+  const [coverTemplates, setCoverTemplates] = useState<CoverTemplateDef[]>([]);
+  const [coverBundle, setCoverBundle] = useState<CoverSpecBundle | null>(null);
+  const [coverSpec, setCoverSpec] = useState<CoverSpec>({ templateId: 'ink-gold', title: '', subtitle: '', bgMode: 'ai' });
+  const [coverErr, setCoverErr] = useState('');
+  const [coverTick, setCoverTick] = useState(0);           // 预览图 cache-bust
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [coverSuggesting, setCoverSuggesting] = useState(false);
+  const coverSaveTimer = useRef<number | null>(null);
+
   useEffect(() => {
     void window.forge.listPlatforms().then(setPlatforms);
     void window.forge.getPublishKits(info.dir).then(setKits);
+    void window.forge.listCoverTemplates().then(setCoverTemplates);
+    void window.forge.getCoverSpec(info.dir).then(b => {
+      setCoverBundle(b);
+      if (b.spec) setCoverSpec(b.spec);
+    });
   }, [info.dir]);
 
   // Esc 关闭播放弹窗
@@ -52,6 +69,59 @@ export default function ProjectDetail({ info, onBack, onChanged }: Props) {
     window.forge.copyText(text);
     showToast(`已复制${label}`);
   }, [showToast]);
+
+  // —— 封面工坊：编辑配置（防抖落盘）/ AI 拟标题 / 生成 ——
+
+  function editCover(patch: Partial<CoverSpec>): void {
+    setCoverSpec(prev => {
+      const next = { ...prev, ...patch };
+      if (coverSaveTimer.current) clearTimeout(coverSaveTimer.current);
+      coverSaveTimer.current = window.setTimeout(() => { void window.forge.saveCoverSpec(info.dir, next); }, 600);
+      return next;
+    });
+  }
+
+  async function suggestTitles(): Promise<void> {
+    setCoverSuggesting(true); setCoverErr('');
+    try {
+      const s = await window.forge.suggestCoverTitles(info.dir);
+      editCover({ title: s.title, subtitle: s.subtitle });
+      showToast('已按稿件拟标题，可直接改');
+    } catch (e) {
+      setCoverErr((e as Error).message);
+    } finally {
+      setCoverSuggesting(false);
+    }
+  }
+
+  async function genCover(): Promise<void> {
+    if (!coverSpec.title.trim()) { showToast('请先填主标题，或点「AI 拟标题」'); return; }
+    if (coverSpec.bgMode === 'shot' && !coverSpec.shotId) { showToast('请在分镜图中选一张底图'); return; }
+    setCoverBusy(true); setCoverErr('');
+    try {
+      const r = await window.forge.generateCover(info.dir, coverSpec, imageModelId);
+      setCoverBundle(b => ({ spec: coverSpec, shots: b?.shots ?? [], coverPath: r.coverPath }));
+      setCoverTick(Date.now());
+      onChanged();   // 封面墙与顶部缩略图立即换新
+      showToast('封面已生成，加入发布计划时自动带上');
+    } catch (e) {
+      setCoverErr((e as Error).message);
+    } finally {
+      setCoverBusy(false);
+    }
+  }
+
+  async function delProject(): Promise<void> {
+    if (!window.confirm(`确定删除「${info.topic}」？\n成片与全部素材将一并删除，不可恢复。`)) return;
+    try {
+      const r = await window.forge.deleteProject(info.dir);
+      showToast(r.message);
+    } catch (e) {
+      showToast(`删除失败：${(e as Error).message}`);
+      return;
+    }
+    onBack();
+  }
 
   async function generate(pid: string): Promise<void> {
     setGenId(pid); setErr('');
@@ -121,10 +191,121 @@ export default function ProjectDetail({ info, onBack, onChanged }: Props) {
             {info.hasFinal && (
               <button className="btn" onClick={() => window.forge.reveal(info.finalPath)}>📁 打开成片位置</button>
             )}
+            {info.hasFinal && onPlanPublish && (
+              <button className="btn btn-primary" onClick={() => onPlanPublish(info)}>📤 加入发布计划</button>
+            )}
             <button className="btn" onClick={() => window.forge.reveal(info.dir)}>查看全部素材</button>
+            <button className="btn btn-danger" onClick={() => void delProject()}>🗑 删除此作品</button>
           </div>
         </div>
       </div>
+
+      {/* 封面工坊：大字断言标题压印（对标号公式），发布时自动带自定义封面 */}
+      {(() => {
+        const coverPreview = coverBundle?.coverPath || info.coverPath;
+        return (
+          <section className="card">
+            <h2 className="mb-3 flex flex-wrap items-center gap-2 text-[15px] font-semibold">
+              🖼 封面工坊
+              <small className="text-xs font-normal text-dim">大字断言标题 · 自检标准：缩到拇指盖大小两行字仍可读</small>
+            </h2>
+            <div className="flex items-start gap-4">
+              <div className="w-[120px] shrink-0">
+                <div className="relative overflow-hidden rounded-lg bg-panel" style={{ aspectRatio: '9/16' }}>
+                  {coverPreview
+                    ? <img src={fileUrl(coverPreview) + `?t=${coverTick}`} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                    : <div className="grid h-full w-full place-items-center text-[10px] text-dim">还没有封面</div>}
+                </div>
+                <div className="mt-1 text-center text-[10px] leading-tight text-dim">
+                  {coverBundle?.coverPath ? '自定义封面' : '默认（分镜首图）'}
+                </div>
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+                <div className="flex flex-wrap gap-1.5">
+                  {coverTemplates.map(t => (
+                    <button key={t.id} title={t.desc}
+                      className={`rounded-lg border px-3 py-1.5 text-[12.5px] transition-colors ${
+                        coverSpec.templateId === t.id
+                          ? 'border-brand bg-brand/5 font-semibold text-brand-deep'
+                          : 'border-line bg-white text-dim hover:border-brand hover:text-brand'
+                      }`}
+                      onClick={() => editCover({ templateId: t.id })}>{t.name}</button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-3 text-xs text-dim">
+                  <span>底图：</span>
+                  <label className="flex items-center gap-1.5">
+                    <input type="radio" checked={coverSpec.bgMode === 'ai'} onChange={() => editCover({ bgMode: 'ai' })} />
+                    AI 生成（≈¥0.12）
+                  </label>
+                  <label className="flex items-center gap-1.5">
+                    <input type="radio" checked={coverSpec.bgMode === 'shot'} onChange={() => editCover({ bgMode: 'shot' })} />
+                    用分镜图（免费）
+                  </label>
+                </div>
+                {coverSpec.bgMode === 'shot' && (
+                  <div className="flex gap-1.5 overflow-x-auto pb-1">
+                    {(coverBundle?.shots ?? []).map(s => (
+                      <button key={s.id}
+                        className={`relative h-[72px] w-[40px] shrink-0 overflow-hidden rounded-md border-2 ${
+                          coverSpec.shotId === s.id ? 'border-brand' : 'border-line hover:border-brand/60'
+                        }`}
+                        onClick={() => editCover({ shotId: s.id })} title={s.id}>
+                        <img src={fileUrl(s.path)} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                        <span className="absolute bottom-0 left-0 right-0 bg-black/45 text-center text-[8.5px] text-white">{s.id}</span>
+                      </button>
+                    ))}
+                    {!(coverBundle?.shots ?? []).length && (
+                      <span className="text-[11px] text-dim">本项目没有分镜图，请改用 AI 底图</span>
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <div className="mb-1 flex items-center gap-2">
+                    <span className="text-xs font-semibold">主标题</span>
+                    <span className={`text-[11px] tabular-nums ${[...coverSpec.title.replace(/\n/g, '')].length > 12 ? 'font-bold text-err' : 'text-dim'}`}>
+                      {[...coverSpec.title.replace(/\n/g, '')].length} / 12 字
+                    </span>
+                    <span className="flex-1" />
+                    <button className="rounded-md border border-line px-2 py-0.5 text-[11px] text-dim hover:border-brand hover:text-brand"
+                      disabled={coverSuggesting} onClick={() => void suggestTitles()}>
+                      {coverSuggesting ? '拟定中…' : '✨ AI 拟标题'}
+                    </button>
+                  </div>
+                  <textarea className="field resize-y font-sans" rows={1} value={coverSpec.title} spellCheck={false}
+                    placeholder="断言句，如：人这辈子有四样东西"
+                    onChange={e => editCover({ title: e.target.value })} />
+                </div>
+                <div>
+                  <div className="mb-1 flex items-center gap-2">
+                    <span className="text-xs font-semibold">副题（落点）</span>
+                    <span className={`text-[11px] tabular-nums ${[...coverSpec.subtitle].length > 16 ? 'font-bold text-err' : 'text-dim'}`}>
+                      {[...coverSpec.subtitle].length} / 16 字
+                    </span>
+                  </div>
+                  <textarea className="field resize-y font-sans" rows={1} value={coverSpec.subtitle} spellCheck={false}
+                    placeholder="安慰或落点句，如：你攥得再紧也留不住"
+                    onChange={e => editCover({ subtitle: e.target.value })} />
+                </div>
+
+                {coverErr && <div className="rounded-lg bg-[#fdf0f0] px-3 py-2 text-xs text-err">❌ {coverErr}</div>}
+
+                <div className="flex items-center gap-2.5">
+                  <button className="rounded-xl bg-brand px-5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-brand-deep"
+                    disabled={coverBusy} onClick={() => void genCover()}>
+                    {coverBusy ? '生成中…' : '🖼 生成封面'}
+                  </button>
+                  <span className="text-[11px] text-dim">
+                    {coverBusy ? 'AI 底图约 10~20 秒，压字即时完成' : '生成后自动保存为封面，发布时自动带上'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* 发布文案 */}
       <section className="card">

@@ -24,7 +24,10 @@ export function listProjects(): ProjectInfo[] {
     try {
       const finalPath = join(dir, 'final.mp4');
       const hasFinal = existsSync(finalPath);
-      const coverPath = existsSync(join(dir, 'S001.png')) ? join(dir, 'S001.png') : '';
+      // 封面：封面工坊产物 cover.png 优先（带压字标题），旧项目兜底分镜首图 S001.png
+      const coverCand = join(dir, 'cover.png');
+      const s001 = join(dir, 'S001.png');
+      const coverPath = existsSync(coverCand) ? coverCand : existsSync(s001) ? s001 : '';
 
       let meta: ProjectMeta = {};
       const metaPath = join(dir, 'project.json');

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { AuthState, ForgeAPI, GenerateConfig, ImageModelDef, ProgressEvent, ProjectInfo, ProjectResult, ReelbookAPI, Settings, TemplateDef, VoiceDef } from '../shared/types';
+import type { AuthState, ForgeAPI, GenerateConfig, ImageModelDef, ProgressEvent, ProjectInfo, ProjectResult, ReelbookAPI, Settings, TemplateDef, TopicCard, VoiceDef } from '../shared/types';
+import Chat from './Chat';
 import LoginGate from './LoginGate';
 import ProjectDetail from './ProjectDetail';
+import Publish from './Publish';
 
 declare global {
   interface Window { forge: ForgeAPI; reelbook: ReelbookAPI }
@@ -27,11 +29,14 @@ const STAGE_ORDER: { id: string; label: string }[] = [
   { id: 'align', label: '③ 字幕对齐' },
   { id: 'storyboard', label: '④ 分镜' },
   { id: 'images', label: '⑤ 配图' },
-  { id: 'render', label: '⑥ 渲染成片' },
+  { id: 'cover', label: '⑥ 封面' },
+  { id: 'render', label: '⑦ 渲染成片' },
 ];
 
-const NAV: { id: 'project' | 'library' | 'settings'; label: string }[] = [
+const NAV: { id: 'chat' | 'project' | 'pub' | 'library' | 'settings'; label: string }[] = [
+  { id: 'chat', label: '💬 AI 策划' },
   { id: 'project', label: '🎬 新建项目' },
+  { id: 'pub', label: '📤 自动发布' },
   { id: 'library', label: '📚 作品库' },
   { id: 'settings', label: '⚙️ 设置' },
 ];
@@ -39,14 +44,16 @@ const NAV: { id: 'project' | 'library' | 'settings'; label: string }[] = [
 function App() {
   // —— 授权门状态：null=启动中（等待 auth:status 恢复会话），未授权→登录页 ——
   const [auth, setAuth] = useState<AuthState | null>(null);
-  const [tab, setTab] = useState<'project' | 'library' | 'settings'>('project');
+  const [tab, setTab] = useState<'chat' | 'project' | 'pub' | 'library' | 'settings'>('chat');
   const [settings, setSettings] = useState<Settings | null>(null);
   const [templates, setTemplates] = useState<TemplateDef[]>([]);
   const [voices, setVoices] = useState<VoiceDef[]>([]);
   const [models, setModels] = useState<ImageModelDef[]>([]);
   const [cfg, setCfg] = useState<GenerateConfig>({
-    templateId: 'history', topic: '', voiceId: '', imageModelId: '',
+    templateId: 'history', topic: '', voiceId: '', imageModelId: '', brief: '', coverTemplateId: 'ink-gold',
   });
+  const [briefNotice, setBriefNotice] = useState('');
+  const [pubPreselect, setPubPreselect] = useState<ProjectInfo | null>(null);
   const [stages, setStages] = useState<Record<string, { status: string; message: string; pct?: number }>>({});
   const [logs, setLogs] = useState<string[]>([]);
   const [script, setScript] = useState<string>('');
@@ -163,6 +170,13 @@ function App() {
     } finally { setBusy(false); }
   }, [cfg, refreshProjects]);
 
+  // AI 策划选题卡 → 带入新建项目（选题 + 策划要点一并注入写稿）
+  const useCard = useCallback((card: TopicCard, brief: string) => {
+    setCfg(c => ({ ...c, templateId: card.templateId, topic: card.topic, brief }));
+    setTab('project');
+    setBriefNotice('已带入 AI 策划结论：选题与策划要点已就位，确认声音和画质后即可生成。');
+  }, []);
+
   if (auth === null) {
     return <div className="grid h-full place-items-center text-dim">正在校验授权…</div>;
   }
@@ -205,12 +219,28 @@ function App() {
         </div>
       </aside>
 
-      {/* 内容区：唯一滚动容器，滚动条贴内容区右缘 */}
+      {/* 内容区：唯一滚动容器，滚动条贴内容区右缘；聊天页自管滚动，占满高度 */}
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className={`mx-auto w-full px-10 py-8 ${tab === 'settings' ? 'max-w-2xl' : 'max-w-4xl'} flex flex-col gap-4`}>
+        <div className={`mx-auto w-full px-10 py-8 flex flex-col gap-4 ${
+          tab === 'settings' ? 'max-w-2xl'
+            : tab === 'chat' ? 'max-w-5xl h-full overflow-hidden'
+              : tab === 'pub' ? 'max-w-5xl' : 'max-w-4xl'
+        }`}>
+
+          {tab === 'chat' && <Chat onUseCard={useCard} />}
+
+          {tab === 'pub' && (
+            <Publish preselect={pubPreselect} onConsumePreselect={() => setPubPreselect(null)} />
+          )}
 
           {tab === 'project' && (
             <>
+              {briefNotice && (
+                <div className="flex items-center justify-between rounded-xl border border-brand/30 bg-brand/5 px-4 py-2.5 text-[13px] text-brand-deep">
+                  <span>✨ {briefNotice}</span>
+                  <button className="text-xs text-dim hover:text-ink" onClick={() => setBriefNotice('')}>关闭</button>
+                </div>
+              )}
               <section className="card">
                 <h2 className="mb-3 text-[15px] font-semibold">1 · 选故事主题模板</h2>
                 <div className="grid grid-cols-3 gap-2.5">
@@ -235,6 +265,17 @@ function App() {
                 <textarea className="field resize-y" rows={3}
                   placeholder="例如：张居正考成法改革 ／ 阮玲玉的一生 ／ 带货《以日为鉴》：日本衰退三十年对当下的镜鉴"
                   value={cfg.topic} onChange={e => setCfg(c => ({ ...c, topic: e.target.value }))} />
+                {cfg.brief && (
+                  <div className="mt-2.5 rounded-lg border border-line bg-panel p-3">
+                    <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-dim">
+                      <span>AI 策划要点（写稿时一并参考，可编辑）</span>
+                      <button className="font-normal hover:text-err"
+                        onClick={() => setCfg(c => ({ ...c, brief: '' }))}>移除</button>
+                    </div>
+                    <textarea className="field resize-y bg-white text-[13px]" rows={6}
+                      value={cfg.brief} onChange={e => setCfg(c => ({ ...c, brief: e.target.value }))} />
+                  </div>
+                )}
                 <div className="mt-2.5 flex items-center gap-3">
                   <button className="btn shrink-0" disabled={thinkingTopics} onClick={() => void doSuggest()}>
                     {thinkingTopics ? '构思选题中…' : '💡 没思路？按模板 DNA 出 5 个选题'}
@@ -267,6 +308,11 @@ function App() {
                     </select>
                   </label>
                 </div>
+                <label className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-dim">
+                  <input type="checkbox" className="mt-0.5" checked={!!cfg.coverTemplateId}
+                    onChange={e => setCfg(c => ({ ...c, coverTemplateId: e.target.checked ? 'ink-gold' : undefined }))} />
+                  <span>自动生成封面（AI 拟断言标题 + 水墨底图压大字，≈¥0.13/条；失败不影响成片，作品库可补做/换模板）</span>
+                </label>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <button className="btn btn-primary" disabled={busy} onClick={() => void generate()}>
                     {busy ? '生成中…' : '🚀 一键生成成片'}
@@ -329,7 +375,9 @@ function App() {
 
           {tab === 'library' && (
             detail ? (
-              <ProjectDetail info={detail} onBack={() => { setDetail(null); void refreshProjects(); }} onChanged={refreshProjects} />
+              <ProjectDetail info={detail} imageModelId={cfg.imageModelId}
+                onBack={() => { setDetail(null); void refreshProjects(); }} onChanged={refreshProjects}
+                onPlanPublish={(p) => { setPubPreselect(p); setTab('pub'); }} />
             ) : (
               <>
                 <section className="card">

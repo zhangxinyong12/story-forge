@@ -33,3 +33,15 @@ export function coliCliPath(): string {
   if (existsSync(dev)) return dev;
   throw new Error('未找到 Coli（@marswave/coli），请重新 npm install 或重新安装应用');
 }
+
+/**
+ * 封面压字字体（OFL 开源可商用）：打包态在 resources/fonts（extraResources），开发态在仓库 assets/fonts。
+ * 找不到返回空串，由调用方兜底（ffmpeg drawtext 无 fontfile 时会用 fontconfig 默认字体，效果不可控）。
+ */
+export function fontFile(key: 'noto-bold' | 'mashanzheng'): string {
+  const name = key === 'noto-bold' ? 'NotoSansSC-Bold.otf' : 'MaShanZheng-Regular.ttf';
+  const bundled = process.resourcesPath ? join(process.resourcesPath, 'fonts', name) : '';
+  if (bundled && existsSync(bundled)) return bundled;
+  const dev = join(app.getAppPath(), 'assets', 'fonts', name);
+  return existsSync(dev) ? dev : '';
+}

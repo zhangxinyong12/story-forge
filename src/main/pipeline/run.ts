@@ -1,4 +1,4 @@
-// 管线编排：写稿 → 配音 → 对齐/字幕 → 拆镜 → 生图 → 渲染 → 混流
+// 管线编排：写稿 → 配音 → 对齐/字幕 → 拆镜 → 生图 → 封面 → 渲染 → 混流
 import { app } from 'electron';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,6 +12,7 @@ import { transcribe } from './align';
 import { buildSubtitles } from './subtitles';
 import { buildShots } from './storyboard';
 import { generateImage } from './images';
+import { autoCover } from './cover';
 import { renderVideo } from './render';
 import { ffmpegBin } from '../binPaths';
 
@@ -24,7 +25,7 @@ type Emit = (e: ProgressEvent) => void;
 
 const STAGE_LABEL: Record<string, string> = {
   write: '写稿', tts: '配音', align: '字幕对齐', storyboard: '分镜',
-  images: '配图', render: '渲染成片', done: '完成',
+  images: '配图', cover: '封面', render: '渲染成片', done: '完成',
 };
 export function stageLabel(s: string): string { return STAGE_LABEL[s] ?? s; }
 
@@ -41,7 +42,7 @@ export async function runProject(cfg: GenerateConfig, emit: Emit): Promise<Proje
   // 1. 写稿
   emit({ stage: 'write', status: 'start', message: '正在按模板写作…' });
   check();
-  const script = (cfg.scriptOverride?.trim()) || await writeScript(settings, template, cfg.topic);
+  const script = (cfg.scriptOverride?.trim()) || await writeScript(settings, template, cfg.topic, cfg.brief);
   writeFileSync(join(dir, 'script.md'), `# ${template.name} · ${cfg.topic}\n\n${script}\n`, 'utf8');
   writeFileSync(join(dir, 'narration.txt'), script, 'utf8');
   emit({ stage: 'write', status: 'done', message: `稿件完成（${[...script].length} 字）`, script });
@@ -51,13 +52,13 @@ export async function runProject(cfg: GenerateConfig, emit: Emit): Promise<Proje
   check();
   await synthesize({
     text: script, apiKey: settings.speechApiKey,
-    profile: { speaker: voice.id, resourceId: voice.resourceId },
+    profile: { speaker: voice.id, resourceId: voice.resourceId, speechRate: voice.speechRate ?? 0 },
     output: join(dir, 'narration.mp3'),
     onFirstAudio: () => emit({ stage: 'tts', status: 'progress', message: '已接通语音服务，音频传输中…' }),
   });
   const { duration } = validateAudio(join(dir, 'narration.mp3'));
   writeFileSync(join(dir, 'narration.mp3.voice.json'),
-    JSON.stringify({ speaker: voice.id, resourceId: voice.resourceId, duration, chars: [...script].length }, null, 2), 'utf8');
+    JSON.stringify({ speaker: voice.id, resourceId: voice.resourceId, speechRate: voice.speechRate ?? 0, duration, chars: [...script].length }, null, 2), 'utf8');
   emit({ stage: 'tts', status: 'done', message: `配音完成（${duration.toFixed(1)} 秒）` });
 
   // 3. 对齐 + 字幕（本地 Coli，首次运行会下载识别模型）
@@ -87,6 +88,17 @@ export async function runProject(cfg: GenerateConfig, emit: Emit): Promise<Proje
     emit({ stage: 'images', status: 'progress', message: `${shots[i].id} 完成`, pct: Math.round((i + 1) / shots.length * 100) });
   }
   emit({ stage: 'images', status: 'done', message: '配图完成' });
+
+  // 5.5 自动封面（LLM 拟标题 + AI 底图 + 压字 → cover.png）：失败不阻塞成片，作品库可补生成
+  if (cfg.coverTemplateId) {
+    emit({ stage: 'cover', status: 'start', message: '正在生成封面（AI 拟标题 + 压字）…' });
+    try {
+      await autoCover(dir, { templateId: cfg.coverTemplateId, imageModelId: cfg.imageModelId });
+      emit({ stage: 'cover', status: 'done', message: '封面完成（cover.png）' });
+    } catch (e) {
+      emit({ stage: 'cover', status: 'error', message: `封面生成失败（不影响成片，可稍后在作品库补做）：${(e as Error).message}` });
+    }
+  }
 
   // 6. 渲染（WebCodecs 硬件编码 + ffmpeg 混入配音）
   emit({ stage: 'render', status: 'start', message: '正在渲染成片（运镜 + 烧录字幕）…' });

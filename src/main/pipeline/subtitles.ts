@@ -2,7 +2,7 @@
 import type { SubtitleCue } from '../../shared/types';
 import { alignOriginal, PUNCT, contentChars, type ColiResult } from './align';
 
-const SENT_END = new Set([...'。！？；']);
+const SENT_END = new Set([...'。！？；…']);
 const SOFT_END = new Set([...'，、：']);
 
 function timecode(sec: number): string {
@@ -42,7 +42,10 @@ export function buildSubtitles(original: string, coli: ColiResult): SubtitleTrac
 
   const duration = coli.duration;
   const cues: SubtitleCue[] = groups.map((g, n) => {
-    const line = text.slice(g.first, g.last + 1).trim();
+    // 句首前导标点（如《、"）属于本句可见文本；句号/逗号是收组标点，跨句吞入会污染上一句结尾
+    let first = g.first;
+    while (first > 0 && PUNCT.has(text[first - 1]) && !SENT_END.has(text[first - 1]) && !SOFT_END.has(text[first - 1])) first--;
+    const line = text.slice(first, g.last + 1).trim();
     const start = n === 0 ? 0 : Math.max(0, timeOfPos(g.first) - 0.05);
     const end = n === groups.length - 1
       ? duration
